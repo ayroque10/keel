@@ -1,0 +1,105 @@
+# https://taskfile.dev
+version: "3"
+
+vars:
+  BIN_DIR: bin
+  BIN_NAME: keel
+
+tasks:
+  default:
+    desc: List available tasks
+    silent: true
+    cmds:
+      - task --list
+
+  build:
+    desc: Build the binary into ./bin
+    sources:
+      - "**/*.go"
+      - go.mod
+    generates:
+      - "{{.BIN_DIR}}/{{.BIN_NAME}}"
+    cmds:
+      - go build -o {{.BIN_DIR}}/{{.BIN_NAME}} ./cmd
+
+  run:
+    desc: "Run the program (pass args after --, e.g. task run -- --help)"
+    cmds:
+      - go run ./cmd {{.CLI_ARGS}}
+
+  test:
+    desc: Run all tests
+    cmds:
+      - go test ./...
+
+  test:race:
+    desc: Run all tests with the race detector (needs cgo and a C compiler)
+    env:
+      CGO_ENABLED: "1"
+    cmds:
+      - go test -race ./...
+
+  test:v:
+    desc: Run all tests, verbose, no cache
+    cmds:
+      - go test -count=1 -v ./...
+
+  cover:
+    desc: Run tests with coverage and print per-package summary
+    cmds:
+      - go test -cover ./...
+
+  cover:html:
+    desc: Write coverage.out and open-able coverage.html
+    cmds:
+      - go test -coverprofile=coverage.out ./...
+      - go tool cover -html=coverage.out -o coverage.html
+
+  fuzz:
+    desc: "Fuzz the WAL decoder (longer run: task fuzz FUZZTIME=2m)"
+    cmds:
+      - go test ./wal -run '^$' -fuzz FuzzReadRecord -fuzztime {{.FUZZTIME | default "30s"}}
+
+  bench:
+    desc: Run benchmarks
+    cmds:
+      - go test ./... -run '^$' -bench . -benchmem
+
+  vet:
+    desc: Run go vet
+    cmds:
+      - go vet ./...
+
+  fmt:
+    desc: Format all Go code
+    cmds:
+      - gofmt -w .
+
+  fmt:check:
+    desc: Fail if any file needs formatting
+    silent: true
+    cmds:
+      - |
+        out=$(gofmt -l .)
+        if [ -n "$out" ]; then
+          echo "These files need gofmt (run: task fmt):"
+          echo "$out"
+          exit 1
+        fi
+
+  tidy:
+    desc: Tidy go.mod
+    cmds:
+      - go mod tidy
+
+  check:
+    desc: Everything that should pass before a commit
+    cmds:
+      - task: fmt:check
+      - task: vet
+      - task: test
+
+  clean:
+    desc: Remove build and coverage artifacts
+    cmds:
+      - rm -rf {{.BIN_DIR}} coverage.out coverage.html
